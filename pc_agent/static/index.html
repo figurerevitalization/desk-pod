@@ -1,0 +1,179 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Desk Pod</title>
+  <link rel="icon" type="image/png" href="/logo.png">
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <header><h1><img src="/logo.png" alt="" width="32" height="32"> Desk Pod</h1><button id="logout" hidden>Sign out</button></header>
+
+  <main>
+    <section id="login" class="card">
+      <h2>Sign in</h2>
+      <p>Enter the <code>api_token</code> from <code>pc_agent/config.json</code>.</p>
+      <form id="login-form">
+        <input id="token" type="password" autocomplete="off" placeholder="API token" required>
+        <button type="submit">Sign in</button>
+      </form>
+    </section>
+
+    <div id="app" hidden>
+      <section class="card">
+        <h2>Actions <small id="count"></small></h2>
+        <ul id="list"></ul>
+        <p id="empty" hidden>No actions yet.</p>
+      </section>
+
+      <section class="card">
+        <h2>Add action</h2>
+        <form id="add-form">
+          <label>Name <small>(max 24 chars, shown on the TFT)</small>
+            <input id="name" maxlength="24" required>
+          </label>
+          <label>Type
+            <select id="type">
+              <option value="website">Website</option>
+              <option value="app">Application</option>
+              <option value="shortcut">Keyboard shortcut</option>
+            </select>
+          </label>
+          <label data-for="website">URL
+            <input id="url" type="url" placeholder="https://www.youtube.com">
+          </label>
+          <label data-for="app" hidden>Application
+            <select id="app-target"></select>
+          </label>
+          <div id="custom-app" class="subbox" hidden>
+            <label>Program <small>(.exe, .bat, .cmd or .lnk: a full path, or a name that is on PATH; %VARIABLES% work)</small>
+              <input id="app-path" maxlength="260" autocomplete="off" placeholder="C:\Program Files\Spotify\Spotify.exe">
+            </label>
+            <button type="button" class="secondary" id="browse-apps">Pick from installed apps...</button>
+            <label>Arguments <small>(optional)</small>
+              <input id="app-args" maxlength="500" autocomplete="off" placeholder='--profile "Work"'>
+            </label>
+            <small>Runs with your Windows account, exactly like double-clicking it. Only add programs you trust.</small>
+          </div>
+          <label data-for="shortcut" hidden>Shortcut
+            <select id="shortcut-target"></select>
+          </label>
+          <div id="custom-keys" class="subbox" hidden>
+            <label>Keys <small>(press them together, e.g. ctrl+shift+n, win+d, alt+f4, f5)</small>
+              <div class="row">
+                <input id="keys-input" maxlength="60" autocomplete="off" placeholder="ctrl+shift+n">
+                <button type="button" class="secondary" id="keys-record">Record</button>
+              </div>
+            </label>
+            <small id="keys-note">Click Record, then press the combination. If your browser keeps a combination for itself (Ctrl+W, Alt+F4...), type it instead.
+              Modifiers: ctrl, shift, alt, win. Keys: a-z, 0-9, f1-f24, enter, esc, tab, space, backspace, delete, insert, home, end,
+              pageup, pagedown, up, down, left, right, printscreen, comma, period, slash, semicolon, quote, minus, equals,
+              grave, lbracket, rbracket, backslash, volumeup, volumedown, mute, playpause, nexttrack, prevtrack.</small>
+          </div>
+          <label>Icon <small>(shown on the Desk Pod; change it any time from the list)</small>
+            <select id="icon-select"></select>
+          </label>
+          <button type="submit">Add</button>
+        </form>
+      </section>
+    </div>
+
+    <section class="card" id="pair-card">
+      <h2>Pair a Desk Pod <small id="pair-status"></small></h2>
+      <p class="muted">A new Desk Pod shows a 6-digit code on its screen after it joins your Wi-Fi. Type the code here to connect it to this PC.</p>
+      <form id="pair-form">
+        <div class="row">
+          <input id="pair-code" inputmode="numeric" pattern="[0-9 ]{6,7}" maxlength="7" autocomplete="off" placeholder="123 456" required>
+          <button type="submit">Pair</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" id="type-card">
+      <h2>Type for the Desk Pod <small id="type-status"></small></h2>
+      <p class="muted">When the Desk Pod shows its on-screen keyboard (YouTube search, PC address...), type here instead of turning the dial.
+        The text goes into its keyboard; <b>Send &amp; confirm</b> also presses OK. It cannot be used for the Wi-Fi password, because the Desk Pod is not online yet at that point.</p>
+      <form id="type-form">
+        <label>Text
+          <input id="type-text" maxlength="64" autocomplete="off" spellcheck="false" placeholder="e.g. arijit singh">
+        </label>
+        <div class="row">
+          <button type="submit" data-submit="0" class="secondary">Send</button>
+          <button type="submit" data-submit="1">Send &amp; confirm</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card" id="cast-card" hidden>
+      <h2>Cast to Desk Pod <small id="cast-status"></small></h2>
+      <p class="muted">Use the Desk Pod as a <b>second display</b>: Windows extends your desktop onto a (virtual) display and the Desk Pod shows it,
+        so you can drag a window onto it. Music plays on the Desk Pod's own speaker (<b>Music &amp; screen</b> &gt; <b>Play music here</b>), not on this PC.</p>
+      <form id="cast-form">
+        <label>What the Desk Pod shows
+          <select id="cast-source">
+            <option value="secondary">Second display (extended desktop)</option>
+            <option value="screen">Main display (mirror)</option>
+            <option value="youtube">The YouTube window</option>
+            <option value="window">A window I choose...</option>
+          </select>
+        </label>
+        <label id="cast-window-label" hidden>Window
+          <select id="cast-window"></select>
+        </label>
+        <label>Quality
+          <select id="cast-preset">
+            <option value="smooth">Smooth (15 fps, lower detail)</option>
+            <option value="balanced">Balanced (12 fps)</option>
+            <option value="sharp">Sharp (8 fps, more detail)</option>
+          </select>
+        </label>
+        <label>Picture delay: <b id="cast-delay-val"></b> ms <small>(Bluetooth speakers add 150-300 ms of sound delay; raise this until lips match the sound)</small>
+          <input type="range" id="cast-delay" min="0" max="1000" step="25">
+        </label>
+        <div class="row">
+          <button type="submit">Save</button>
+          <button type="button" class="secondary" id="cast-preview-btn">Preview what the Desk Pod will show</button>
+          <button type="button" class="secondary" id="cast-bt-btn">Open Bluetooth settings</button>
+        </div>
+      </form>
+      <img id="cast-preview" alt="" hidden width="320" height="240">
+      <p class="muted"><small>Privacy: while casting, the Desk Pod receives pictures of what is on this screen. It needs your API token, and you can turn
+        casting off with <code>"allow_cast": false</code> in <code>config.json</code>. Protected video (Netflix, etc.) is mirrored as black by Windows.</small></p>
+    </section>
+
+    <dialog id="apps-dialog">
+      <h2>Installed apps <small id="apps-count"></small></h2>
+      <input id="apps-filter" autocomplete="off" placeholder="Type to filter...">
+      <ul id="apps-list"></ul>
+      <button type="button" class="secondary" id="apps-close">Close</button>
+    </dialog>
+
+    <dialog id="icon-dialog">
+      <h2>Icon <small id="icon-for"></small></h2>
+
+      <h3>Upload your own</h3>
+      <ul class="req">
+        <li><b>Shape:</b> square (1:1). Other shapes are fitted inside a square with empty margins, or cropped if you tick the box below.</li>
+        <li><b>Size:</b> 128 &times; 128 px or larger; 256 or 512 px is ideal. The Desk Pod shows it at only 48 &times; 48 px and the dashboard shrinks it for you.</li>
+        <li><b>Format:</b> PNG with a transparent background is best. SVG, WebP, GIF (first frame) and JPG also work. JPG has no transparency, so it shows as a solid square. Max 2 MB.</li>
+        <li><b>Design:</b> one bold, simple subject with thick strokes and high contrast. Thin lines and small text disappear at 48 px. Leave about 10% margin. Use mid-bright colours so it reads on dark and light themes.</li>
+      </ul>
+      <input type="file" id="icon-file" accept="image/*">
+      <label class="check"><input type="checkbox" id="icon-cover"> Crop to fill the square instead of fitting the whole image</label>
+      <div class="preview-row">
+        <canvas id="icon-preview" width="48" height="48"></canvas>
+        <span id="icon-preview-note">Choose an image to preview how it will look on the Desk Pod.</span>
+      </div>
+      <button type="button" id="icon-upload" disabled>Use this image</button>
+
+      <h3>Or pick a built-in icon</h3>
+      <div id="icon-grid"></div>
+      <button type="button" class="secondary" id="icon-close">Close</button>
+    </dialog>
+
+    <p id="msg" role="status"></p>
+  </main>
+  <script src="/app.js"></script>
+</body>
+</html>

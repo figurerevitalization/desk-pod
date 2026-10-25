@@ -1,0 +1,24 @@
+# secrets and local data (the agent creates these itself)
+TOKEN_SETUP.txt
+pc_agent/config.json
+pc_agent/actions.json
+pc_agent/actions.legacy.json
+pc_agent/icons/
+*.log
+
+# legacy FastAPI agent (superseded by agent.py; has a hard-coded token)
+pc_agent/main.py
+pc_agent/dashboard.html
+
+# build output and big binaries
+dist/
+installer/dist/
+installer/work/
+installer/Output/
+installer/*.spec
+pc_agent/tools/
+factory/*.bin
+factory/esptool.exe
+esp32_firmware/desk_pod/build/
+__pycache__/
+*.pyc

@@ -1,0 +1,6 @@
+# The agent itself uses only the Python standard library. These are optional features and the packaging tools.
+pillow       # second screen
+numpy        # PC-sound equalizer
+yt-dlp       # YouTube music
+pywebview    # native window
+pyinstaller  # build the single-file exe
