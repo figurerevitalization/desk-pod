@@ -22,3 +22,6 @@ factory/esptool.exe
 esp32_firmware/desk_pod/build/
 __pycache__/
 *.pyc
+
+installer/work*/
+installer/pyinstaller*.log

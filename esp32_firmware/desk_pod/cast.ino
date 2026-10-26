@@ -31,7 +31,7 @@ char mlHeading[24] = "";
 volatile bool musLocal = false;            // the music screen is showing on-device music
 volatile bool musRun = false, musDone = true, musPaused = false;
 volatile int musWant = -1;                 // list index the music task should play next
-volatile int musIdx = -1, musState = 0;    // now playing; state: 0 stopped, 1 loading, 2 playing, 3 paused
+volatile int musIdx = -1, musState = 0;    // now playing; state: 0 stopped, 1 loading, 2 playing, 3 paused, 4 buffering
 char musTitle[64] = "";
 
 // ---- stream receivers
@@ -549,7 +549,7 @@ void castMusicTick() {
   last = now;
   bool fresh = musLocal ? musState == 2 : now - castVizLastMs < 600;
   if (musLocal) {
-    castTitle = musState == 1 ? String("Loading...") : String(musTitle);
+    castTitle = musState == 1 ? String("Loading...") : (musState == 4 ? String("Buffering...") : String(musTitle));
     castPlayFlag = musState == 2;
     castVolume = musVol;
     castVolPending = 0;
@@ -601,7 +601,7 @@ void castRenderMusic(View& g) {
   g.fillRoundRect(20, 210, 96, 20, 10, mix565(C_BG, cc, 60));
   g.fillCircle(34, 220, 4, cc);
   const char* chip = playing ? "PLAYING" : "PAUSED";
-  if (musLocal) chip = musState == 2 ? "PLAYING" : (musState == 1 ? "LOADING" : (musState == 3 ? "PAUSED" : "STOPPED"));
+  if (musLocal) chip = musState == 2 ? "PLAYING" : (musState == 1 ? "LOADING" : (musState == 3 ? "PAUSED" : (musState == 4 ? "BUFFERING" : "STOPPED")));
   g.text(T->fs, chip, 44, 224, C_FG);
   if (castVolume >= 0) {
     int shown = constrain(castVolume + castVolPending, 0, 100);

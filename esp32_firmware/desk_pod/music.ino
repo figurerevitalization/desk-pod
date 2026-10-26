@@ -79,7 +79,7 @@ static String urlEncode(const char* s) {
 
 static float musicGain() {
   float v = musVol / 100.0f;
-  return 2.0f * v * sqrtf(v);                      // 0-100% maps to gain 0-2.0 (1.0 = the file's own level); 100% can clip loud tracks
+  return powf(v, 0.8f);                           // 0-100% -> 0-1.0: louder at mid settings; a gentler curve than before           // never above 1.0 (the file's own level): more than that clips loud tracks into noise
 }
 
 enum { PR_ERROR, PR_ENDED, PR_SWITCH, PR_STOP };
@@ -105,20 +105,43 @@ static int musicPlayOne(int idx) {
 
   AgentStream* in = new AgentStream();
   if (!in->begin(q)) { delete in; return musAbort() ? (musRun ? PR_SWITCH : PR_STOP) : PR_ERROR; }
-  AudioFileSourceBuffer* buf = new AudioFileSourceBuffer(in, 16384);
+  // Bigger buffer when memory allows (the decoder needs about 50 KB beyond it): more cushion against weak Wi-Fi.
+  uint32_t room = ESP.getMaxAllocHeap();
+  uint32_t bufSize = room > 56000 + 16384 ? min((uint32_t)40960, ((room - 56000) / 4096) * 4096) : 16384;
+  AudioFileSourceBuffer* buf = new AudioFileSourceBuffer(in, bufSize);
   AudioGeneratorMP3* mp3 = new AudioGeneratorMP3();
   int result = PR_ERROR;
   if (!mp3->begin(buf, aout)) {
     strlcpy(castStreamErr, "Not enough memory to play", sizeof(castStreamErr));
   } else {
-    bool started = false;
+    bool started = false, buffering = false;
+    uint32_t bufSince = 0;
     float lastGain = -1;
+    const uint32_t LOW_BYTES = 1800, RESUME_BYTES = bufSize * 6 / 10;
     for (;;) {
       if (!musRun) { result = PR_STOP; break; }
       if (musWant >= 0) { result = PR_SWITCH; break; }
       float g = musicGain();
       if (g != lastGain) { aout->SetGain(g); lastGain = g; }
       if (musPaused) { musState = 3; musicSilence(); continue; }
+      // Network too slow: the buffer is nearly empty. Decoding half a frame would play as a burst of noise, so go
+      // quiet instead, keep downloading, and carry on from a clean point once 60% of the buffer is full again.
+      if (!buffering && started && in->isOpen() && buf->getFillLevel() < LOW_BYTES) {
+        buffering = true; bufSince = millis();
+        Serial.printf("[music] buffering (fill %u)\n", (unsigned)buf->getFillLevel());
+      }
+      if (buffering) {
+        musState = 4;
+        buf->loop();                                   // pulls whatever has arrived
+        musicSilence();                                // also paces this loop
+        if (!in->isOpen() || buf->getFillLevel() >= RESUME_BYTES) { buffering = false; musState = 2; }
+        else if (millis() - bufSince > 25000) {
+          strlcpy(castStreamErr, "Wi-Fi too weak for streaming", sizeof(castStreamErr));
+          result = !strcmp(src, "radio") ? PR_ENDED : PR_ERROR;      // a live station reconnects by itself
+          break;
+        }
+        continue;
+      }
       if (!mp3->isRunning() || !mp3->loop()) { result = PR_ENDED; break; }
       if (!started) { started = true; }
       musState = 2;
@@ -183,7 +206,12 @@ bool musicStart(int idx) {
     musPaused = false;
     return true;
   }
-  if (ESP.getMaxAllocHeap() < 50000) { setStatus("Not enough memory for music", C_BAD, 4000); return false; }
+  if (ESP.getMaxAllocHeap() < 70000) freeIconCache();     // the cached custom icons can hold up to 48 KB
+  if (ESP.getMaxAllocHeap() < 50000) {
+    setStatus(String("Not enough memory for music (") + ESP.getMaxAllocHeap() / 1024 + " KB free)", C_BAD, 5000);
+    Serial.printf("[music] refused: free %u, largest block %u\n", (unsigned)ESP.getFreeHeap(), (unsigned)ESP.getMaxAllocHeap());
+    return false;
+  }
   musRun = true;
   musDone = false;
   musPaused = false;

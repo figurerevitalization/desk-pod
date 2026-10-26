@@ -864,6 +864,11 @@ IconSlot* customIcon(int i) {
   return victim;
 }
 
+// Give the cached custom icons back to the heap (they reload from flash when next drawn). Music needs a large free block.
+void freeIconCache() {
+  for (auto& s : iconSlots) { free(s.px); free(s.al); s.px = nullptr; s.al = nullptr; s.id[0] = 0; s.ih[0] = 0; s.used = 0; }
+}
+
 void drawCard(View& g, int i, float d) {
   float ad = fabsf(d);
   float sc = ad < 1 ? 1 - 0.30f * ad : 0.70f - 0.20f * (ad - 1);

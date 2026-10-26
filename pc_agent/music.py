@@ -95,6 +95,13 @@ class Music:
         self.scanned_at = 0.0
         self.now_title = ""
         self.epoch = 0
+        # YouTube sometimes demands a sign-in ("confirm you're not a bot"). Optional, in config.json -> music:
+        #   "cookies_file": "C:\path\cookies.txt"   (Netscape format export), or  "cookies_browser": "edge" | "firefox" | ...
+        self.cookie_args = []
+        if m.get("cookies_file") and os.path.isfile(os.path.expandvars(str(m["cookies_file"]))):
+            self.cookie_args = ["--cookies", os.path.expandvars(str(m["cookies_file"]))]
+        elif re.fullmatch(r"[a-z]{3,10}", str(m.get("cookies_browser", ""))):
+            self.cookie_args = ["--cookies-from-browser", str(m["cookies_browser"])]
 
     # ---- library
     def scan(self, force=False):
@@ -214,31 +221,63 @@ class Music:
             raise ValueError("bad video id")
         if not yt_dlp_available():
             raise RuntimeError("YouTube needs yt-dlp: py -m pip install yt-dlp")
-        ff = ffmpeg_path()
-        if not ff:
+        if not ffmpeg_path():
             raise RuntimeError("YouTube needs ffmpeg: winget install Gyan.FFmpeg")
         self.now_title = title or video_id
-        url = "https://www.youtube.com/watch?v=" + video_id
+        sent = [0]
+
+        def counted(data):
+            sent[0] += len(data)
+            write(data)
+
+        err = self._run_ytdlp("https://www.youtube.com/watch?v=" + video_id, counted, epoch)
+        if sent[0] or not self.current(epoch):
+            return
+        if "Sign in" in err or "not a bot" in err:
+            # YouTube is refusing this PC (bot check). Way out: find the same song on SoundCloud, which has no such check.
+            query = re.sub(r"\s+", " ", re.sub(r"[|\[\](){}\"]", " ", title or "")).strip()[:70]
+            if query:
+                self.now_title = "(SoundCloud) " + (title or query)
+                err = self._run_ytdlp("scsearch1:" + query, counted, epoch)
+                if sent[0] or not self.current(epoch):
+                    return
+            raise RuntimeError("YouTube is blocking this PC and the song was not found elsewhere; try radio or MP3s")
+        if "cookie" in err.lower() and "ERROR" in err:
+            raise RuntimeError("Cannot read the browser login: close the browser completely or use music.cookies_file")
+
+    def _run_ytdlp(self, target, write, epoch):
+        """Download `target` with yt-dlp, convert it through ffmpeg and write MP3 bytes. Returns yt-dlp's error text."""
         runner = [sys.executable, "--yt-dlp"] if getattr(sys, "frozen", False) else [sys.executable, "-m", "yt_dlp"]
         ytdlp = subprocess.Popen([*runner, "-q", "--no-warnings", "--no-playlist", "--force-ipv4",
-                                  "-f", "bestaudio/best", "-o", "-", url],
-                                 stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
+                                  "--ffmpeg-location", os.path.dirname(ffmpeg_path()), *self.cookie_args,
+                                  "-f", "bestaudio[protocol^=http][protocol!*=m3u8]/bestaudio/best", "-o", "-", target],
+                                 stdout=subprocess.PIPE, stderr=subprocess.PIPE, creationflags=NO_WINDOW)
         try:
             self._pump(["-i", "pipe:0"], write, epoch, stdin=ytdlp.stdout)
         finally:
             ytdlp.stdout.close()
             ytdlp.kill()
+            try:
+                err = ytdlp.stderr.read(2000).decode("utf-8", "replace")
+            except (OSError, ValueError):
+                err = ""
+            ytdlp.stderr.close()
+        return err
 
     def _pump(self, input_args, write, epoch, stdin=None):
         ff = ffmpeg_path()
         if not ff:
             raise RuntimeError("This format needs ffmpeg: winget install Gyan.FFmpeg")
-        p = subprocess.Popen([ff, "-loglevel", "error", *input_args, "-vn", "-f", "mp3", "-b:a", "128k", "-ar", "44100",
-                              "-ac", "2", "pipe:1"], stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-                             creationflags=NO_WINDOW)
+        # The Desk Pod has one small speaker, so send mono at 80 kbit/s (about 10 KB/s instead of 16): far less to lose on a weak
+        # Wi-Fi link. dynaudnorm + a gentle compressor raise the average loudness and alimiter keeps peaks below full scale, so it is loud but never clips.
+        p = subprocess.Popen([ff, "-loglevel", "error", *input_args, "-vn", "-af",
+                              ("dynaudnorm=f=150:g=7:p=0.85:m=12,acompressor=threshold=0.125:ratio=3:attack=5:release=120:makeup=3,"
+                              "alimiter=limit=0.78:level=disabled:attack=3:release=60"),
+                              "-f", "mp3", "-b:a", "80k", "-ar", "32000", "-ac", "1", "-write_xing", "0", "pipe:1"],
+                             stdin=stdin, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, creationflags=NO_WINDOW)
         try:
             while self.current(epoch):
-                data = p.stdout.read(4096)
+                data = p.stdout.read1(2048)
                 if not data:
                     return
                 write(data)
